@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Puzzle Rimba</title>
+<meta name="claude:search" content="Game puzzle gambar hewan berlevel. Pemain menukar petak untuk menyusun gambar. Level awal petaknya besar (2x2) dan makin banyak serta makin kecil di level berikutnya sampai 9x9. Mirip jigsaw atau puzzle tukar petak.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800&display=swap">
+<style>
+/* Konsep: papan puzzle di tengah, level sebagai deretan chip; tema hutan hijau dengan aksen oranye. */
+:root {
+  --bg: #edf3e2;
+  --card: #ffffff;
+  --fg: #1c2a1b;
+  --muted: #5d6e58;
+  --line: #cddbbd;
+  --accent: #e2672b;
+  --accent-fg: #ffffff;
+  --ok: #2f9e5b;
+  --board: #c9d9b5;
+  --star: #f2a900;
+  --font-display: "Fredoka", "Trebuchet MS", system-ui, sans-serif;
+  --font-body: "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #131b13; --card: #1d281c; --fg: #e8f1de; --muted: #9fb297; --line: #2f402d;
+    --accent: #f08046; --accent-fg: #1a1208; --ok: #4cc27c; --board: #2a3a28; --star: #f5b82e;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #131b13; --card: #1d281c; --fg: #e8f1de; --muted: #9fb297; --line: #2f402d;
+  --accent: #f08046; --accent-fg: #1a1208; --ok: #4cc27c; --board: #2a3a28; --star: #f5b82e;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; min-height: 100vh;
+  background: var(--bg); color: var(--fg); font-family: var(--font-body);
+  font-size: 16px; line-height: 1.4;
+  padding-block: 20px 32px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: 2rem; margin: 0; letter-spacing: 0.01em; text-wrap: balance; }
+.sub { margin: 2px 0 0; color: var(--muted); font-weight: 700; }
+.levels { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; }
+.chip {
+  flex: 0 0 auto; min-width: 64px; border: 2px solid var(--line); background: var(--card); color: var(--fg);
+  border-radius: 14px; padding: 6px 10px; font-family: var(--font-display); font-weight: 600; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 0; line-height: 1.15;
+}
+.chip small { font-family: var(--font-body); font-weight: 800; color: var(--muted); font-size: 0.72rem; }
+.chip .st { font-size: 0.72rem; letter-spacing: 1px; color: var(--star); min-height: 1em; }
+.chip[aria-current="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.chip:disabled { opacity: 0.45; cursor: not-allowed; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 8px 12px; min-width: 0; }
+.stat span { display: block; font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.stat b { font-family: var(--font-display); font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.boardbox { position: relative; background: var(--board); border-radius: 18px; padding: 8px; }
+.board { display: grid; width: 100%; aspect-ratio: 1; gap: var(--gap, 3px); }
+.tile {
+  border: 0; padding: 0; margin: 0; cursor: pointer; background-color: var(--card);
+  border-radius: var(--r, 8px); min-width: 0; min-height: 0; position: relative;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.tile.ok { box-shadow: inset 0 0 0 2px var(--ok); }
+.tile.sel { transform: scale(0.9); box-shadow: 0 0 0 3px var(--accent); z-index: 2; }
+.tile:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; z-index: 3; }
+.peek { position: absolute; inset: 8px; border-radius: 12px; background-size: cover; opacity: 0; pointer-events: none; transition: opacity 0.15s; }
+.peek.on { opacity: 1; }
+.win {
+  position: absolute; inset: 0; border-radius: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; text-align: center; padding: 16px; background: color-mix(in srgb, var(--bg) 88%, transparent);
+}
+.win[hidden] { display: none !important; }
+.win h2 { margin: 0; font-family: var(--font-display); font-size: 1.9rem; }
+.win p { margin: 0; font-weight: 700; color: var(--muted); }
+.stars { font-size: 2.2rem; letter-spacing: 6px; color: var(--star); }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn {
+  flex: 1 1 auto; min-height: 46px; border-radius: 14px; border: 2px solid var(--line); background: var(--card); color: var(--fg);
+  font-family: var(--font-display); font-weight: 600; font-size: 1rem; padding: 8px 16px; cursor: pointer;
+}
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn:focus-visible, .chip:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.hint { margin: 0; color: var(--muted); font-size: 0.9rem; font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .tile, .peek { transition: none; } }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <h1>Puzzle Rimba</h1>
+    <p class="sub" id="animalName">Susun gambar hewannya</p>
+  </header>
+
+  <nav class="levels" id="levels" aria-label="Pilih level"></nav>
+
+  <div class="stats">
+    <div class="stat"><span>Petak</span><b id="sGrid">2×2</b></div>
+    <div class="stat"><span>Langkah</span><b id="sMoves">0</b></div>
+    <div class="stat"><span>Waktu</span><b id="sTime">0:00</b></div>
+  </div>
+
+  <div class="boardbox" id="boxEl">
+    <div class="board" id="board" role="group" aria-label="Papan puzzle"></div>
+    <div class="peek" id="peek"></div>
+    <div class="win" id="win" hidden>
+      <div class="stars" id="winStars"></div>
+      <h2 id="winTitle">Hebat!</h2>
+      <p id="winText"></p>
+      <button class="btn primary" id="btnNext" type="button">Level berikutnya</button>
+      <button class="btn" id="btnAgain" type="button">Main lagi</button>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="btn" id="btnPeek" type="button">Intip gambar</button>
+    <button class="btn" id="btnShuffle" type="button">Acak ulang</button>
+  </div>
+  <p class="hint">Ketuk dua petak untuk saling menukar posisi. Petak yang sudah benar diberi garis hijau.</p>
+</div>
+
+<script>
+(function () {
+  var LEVELS = [
+    { n: 2, name: "Kucing",  emoji: "🐱", c1: "#ffd9a8", c2: "#f4a261" },
+    { n: 3, name: "Kelinci", emoji: "🐰", c1: "#d8ecff", c2: "#7fb3e6" },
+    { n: 4, name: "Rubah",   emoji: "🦊", c1: "#ffe2c2", c2: "#e76f51" },
+    { n: 5, name: "Panda",   emoji: "🐼", c1: "#d9f2d0", c2: "#5fae6a" },
+    { n: 6, name: "Singa",   emoji: "🦁", c1: "#fff0b3", c2: "#e9b52e" },
+    { n: 7, name: "Katak",   emoji: "🐸", c1: "#d3f5e0", c2: "#2f9e6b" },
+    { n: 8, name: "Gajah",   emoji: "🐘", c1: "#e4e0f7", c2: "#8a7fd1" },
+    { n: 9, name: "Penguin", emoji: "🐧", c1: "#d6f0f5", c2: "#3d8fa6" }
+  ];
+  var SAVE = "puzzle-rimba-v1";
+  var save = { unlocked: 1, stars: {} };
+  try { var raw = localStorage.getItem(SAVE); if (raw) save = JSON.parse(raw); } catch (e) {}
+  function persist() { try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch (e) {} }
+
+  var $ = function (id) { return document.getElementById(id); };
+  var boardEl = $("board"), levelsEl = $("levels"), peekEl = $("peek"), winEl = $("win");
+  var level = 0, order = [], selected = -1, moves = 0, seconds = 0, timer = null, won = false, imgUrl = "";
+  var imgCache = {};
+
+  var OL = "#2b2118";
+  function S(fill, extra) {
+    return `fill='${fill}' stroke='${OL}' stroke-width='8' stroke-linejoin='round' stroke-linecap='round' ${extra || ""}`;
+  }
+  function eye(x, y, r, iris) {
+    return `<circle cx='${x}' cy='${y}' r='${r}' fill='#fff' stroke='${OL}' stroke-width='6'/>` +
+      `<circle cx='${x}' cy='${y}' r='${r * 0.66}' fill='${iris || OL}'/>` +
+      `<circle cx='${x}' cy='${y}' r='${r * 0.36}' fill='${OL}'/>` +
+      `<circle cx='${x + r * 0.22}' cy='${y - r * 0.26}' r='${r * 0.17}' fill='#fff'/>`;
+  }
+  function scene(a, b, ground) {
+    return `<defs><linearGradient id='sk' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='${a}'/><stop offset='1' stop-color='${b}'/></linearGradient></defs>` +
+      `<rect width='720' height='720' fill='url(#sk)'/>` +
+      `<circle cx='620' cy='96' r='52' fill='#fff' opacity='0.6'/>` +
+      `<g fill='#fff' opacity='0.75'><ellipse cx='110' cy='110' rx='72' ry='28'/><ellipse cx='155' cy='88' rx='44' ry='26'/><ellipse cx='540' cy='215' rx='60' ry='22'/></g>` +
+      `<path d='M0 610 Q180 550 360 600 T720 590 V720 H0Z' fill='${ground}' stroke='${OL}' stroke-width='6'/>`;
+  }
+
+  function cat() {
+    var o = "#f59a3a", cream = "#fff3df";
+    return scene("#ffeccc", "#ffc98a", "#8fcf7a") +
+      `<path d='M520 580 Q690 560 650 410 Q630 360 585 385' fill='none' stroke='${OL}' stroke-width='60' stroke-linecap='round'/>` +
+      `<path d='M520 580 Q690 560 650 410 Q630 360 585 385' fill='none' stroke='#f08a2b' stroke-width='44' stroke-linecap='round'/>` +
+      `<ellipse cx='360' cy='590' rx='150' ry='115' ${S(o)}/>` +
+      `<ellipse cx='360' cy='615' rx='82' ry='82' fill='${cream}'/>` +
+      `<ellipse cx='295' cy='700' rx='52' ry='26' ${S(cream)}/><ellipse cx='425' cy='700' rx='52' ry='26' ${S(cream)}/>` +
+      `<path d='M200 275 L215 90 L335 170Z' ${S(o)}/><path d='M520 275 L505 90 L385 170Z' ${S(o)}/>` +
+      `<path d='M228 222 L232 142 L292 184Z' fill='#ffb4b4'/><path d='M492 222 L488 142 L428 184Z' fill='#ffb4b4'/>` +
+      `<circle cx='360' cy='330' r='175' ${S(o)}/>` +
+      `<path d='M360 160 V218 M312 170 L322 222 M408 170 L398 222' stroke='#c26a14' stroke-width='13' stroke-linecap='round'/>` +
+      `<ellipse cx='325' cy='402' rx='48' ry='40' fill='${cream}'/><ellipse cx='395' cy='402' rx='48' ry='40' fill='${cream}'/>` +
+      eye(290, 320, 38, "#3fa34d") + eye(430, 320, 38, "#3fa34d") +
+      `<path d='M338 372 H382 L360 402Z' fill='#ff7a8a' stroke='${OL}' stroke-width='6' stroke-linejoin='round'/>` +
+      `<path d='M360 402 V420 M360 420 Q335 448 305 428 M360 420 Q385 448 415 428' fill='none' stroke='${OL}' stroke-width='7' stroke-linecap='round'/>` +
+      `<path d='M255 395 L165 378 M255 418 L165 435 M465 395 L555 378 M465 418 L555 435' stroke='${OL}' stroke-width='6' stroke-linecap='round'/>`;
+  }
+
+  function rabbit() {
+    return scene("#d9eeff", "#a9d3f5", "#8fd16d") +
+      `<ellipse cx='285' cy='150' rx='52' ry='135' ${S("#fff", "transform='rotate(-10 285 150)'")}/>` +
+      `<ellipse cx='285' cy='155' rx='26' ry='95' fill='#ffb7c5' transform='rotate(-10 285 150)'/>` +
+      `<ellipse cx='435' cy='150' rx='52' ry='135' ${S("#fff", "transform='rotate(10 435 150)'")}/>` +
+      `<ellipse cx='435' cy='155' rx='26' ry='95' fill='#ffb7c5' transform='rotate(10 435 150)'/>` +
+      `<ellipse cx='360' cy='595' rx='150' ry='112' ${S("#f4f4f4")}/>` +
+      `<circle cx='360' cy='375' r='158' ${S("#fff")}/>` +
+      `<circle cx='270' cy='425' r='30' fill='#ffb7c5' opacity='0.8'/><circle cx='450' cy='425' r='30' fill='#ffb7c5' opacity='0.8'/>` +
+      `<ellipse cx='300' cy='350' rx='22' ry='29' fill='${OL}'/><ellipse cx='420' cy='350' rx='22' ry='29' fill='${OL}'/>` +
+      `<circle cx='307' cy='340' r='8' fill='#fff'/><circle cx='427' cy='340' r='8' fill='#fff'/>` +
+      `<path d='M338 400 H382 L360 428Z' fill='#ff7a8a' stroke='${OL}' stroke-width='6' stroke-linejoin='round'/>` +
+      `<path d='M360 428 V446 M360 446 Q338 466 318 448 M360 446 Q382 466 402 448' fill='none' stroke='${OL}' stroke-width='7' stroke-linecap='round'/>` +
+      `<rect x='338' y='448' width='44' height='50' rx='10' ${S("#fff")}/><path d='M360 450 V496' stroke='${OL}' stroke-width='5'/>` +
+      `<g transform='rotate(22 540 610)'><path d='M512 530 H568 L540 690Z' ${S("#ff8a1f")}/><path d='M540 530 Q515 470 495 490 Q525 505 540 530 Q560 465 590 478 Q560 505 540 530Z' ${S("#4fb04a")}/></g>`;
+  }
+
+  function fox() {
+    return scene("#ffe9d0", "#ffc08a", "#a4d46c") +
+      `<path d='M540 620 Q730 600 700 440 Q640 520 560 530Z' ${S("#ef7b2b")}/>` +
+      `<path d='M700 440 Q650 450 635 505 Q665 480 690 475Z' fill='#fff' stroke='${OL}' stroke-width='5' stroke-linejoin='round'/>` +
+      `<ellipse cx='360' cy='630' rx='150' ry='95' ${S("#ef7b2b")}/><ellipse cx='360' cy='650' rx='75' ry='65' fill='#fff'/>` +
+      `<path d='M360 535 L165 312 L195 108 L305 226 Q360 210 415 226 L525 108 L555 312Z' ${S("#ef7b2b")}/>` +
+      `<path d='M208 190 L215 135 L262 200Z' fill='#3a2a22'/><path d='M512 190 L505 135 L458 200Z' fill='#3a2a22'/>` +
+      `<path d='M360 520 L195 330 Q265 388 360 398 Q455 388 525 330Z' fill='#fff'/>` +
+      `<path d='M262 296 L335 345' stroke='${OL}' stroke-width='5' stroke-linecap='round'/>` +
+      eye(285, 320, 30, "#e2a020") + eye(435, 320, 30, "#e2a020") +
+      `<circle cx='360' cy='505' r='24' fill='${OL}'/><circle cx='352' cy='497' r='6' fill='#fff'/>` +
+      `<path d='M360 528 Q340 552 316 538 M360 528 Q380 552 404 538' fill='none' stroke='${OL}' stroke-width='6' stroke-linecap='round'/>`;
+  }
+
+  function panda() {
+    return scene("#dff5d4", "#a8dca0", "#6fbf62") +
+      `<rect x='556' y='190' width='36' height='430' rx='8' ${S("#7bc55a")}/>` +
+      `<path d='M556 300 H592 M556 430 H592 M556 540 H592' stroke='${OL}' stroke-width='6'/>` +
+      `<path d='M592 250 Q660 220 690 180 Q650 250 592 270Z M556 380 Q500 350 470 310 Q510 380 556 400Z' ${S("#4fb04a")}/>` +
+      `<ellipse cx='360' cy='600' rx='165' ry='112' ${S("#fff")}/>` +
+      `<ellipse cx='215' cy='600' rx='46' ry='84' ${S("#2d2d33", "transform='rotate(18 215 600)'")}/>` +
+      `<ellipse cx='505' cy='600' rx='46' ry='84' ${S("#2d2d33", "transform='rotate(-18 505 600)'")}/>` +
+      `<ellipse cx='275' cy='700' rx='55' ry='28' ${S("#2d2d33")}/><ellipse cx='445' cy='700' rx='55' ry='28' ${S("#2d2d33")}/>` +
+      `<circle cx='215' cy='182' r='58' ${S("#2d2d33")}/><circle cx='505' cy='182' r='58' ${S("#2d2d33")}/>` +
+      `<circle cx='360' cy='335' r='172' ${S("#fff")}/>` +
+      `<ellipse cx='285' cy='340' rx='44' ry='60' fill='#2d2d33' transform='rotate(25 285 340)'/>` +
+      `<ellipse cx='435' cy='340' rx='44' ry='60' fill='#2d2d33' transform='rotate(-25 435 340)'/>` +
+      `<circle cx='292' cy='335' r='18' fill='#fff'/><circle cx='294' cy='337' r='9' fill='${OL}'/>` +
+      `<circle cx='428' cy='335' r='18' fill='#fff'/><circle cx='426' cy='337' r='9' fill='${OL}'/>` +
+      `<circle cx='250' cy='425' r='26' fill='#ffb7c5' opacity='0.7'/><circle cx='470' cy='425' r='26' fill='#ffb7c5' opacity='0.7'/>` +
+      `<ellipse cx='360' cy='402' rx='30' ry='20' fill='#2d2d33'/>` +
+      `<path d='M360 422 V440 M360 440 Q335 465 312 445 M360 440 Q385 465 408 445' fill='none' stroke='${OL}' stroke-width='7' stroke-linecap='round'/>`;
+  }
+
+  function lion() {
+    var mane = "", k;
+    for (k = 0; k < 14; k++) {
+      var a = k / 14 * Math.PI * 2;
+      mane += `<circle cx='${Math.round(360 + Math.cos(a) * 185)}' cy='${Math.round(340 + Math.sin(a) * 185)}' r='64' ${S("#c8701c")}/>`;
+    }
+    return scene("#fff3bf", "#ffd86b", "#d9c26a") +
+      `<ellipse cx='360' cy='650' rx='150' ry='80' ${S("#f6c065")}/>` +
+      `<ellipse cx='290' cy='705' rx='50' ry='24' ${S("#f6c065")}/><ellipse cx='430' cy='705' rx='50' ry='24' ${S("#f6c065")}/>` +
+      mane +
+      `<circle cx='360' cy='340' r='190' fill='#c8701c'/>` +
+      `<circle cx='235' cy='215' r='42' ${S("#f6c065")}/><circle cx='485' cy='215' r='42' ${S("#f6c065")}/>` +
+      `<circle cx='235' cy='215' r='20' fill='#e89a6a'/><circle cx='485' cy='215' r='20' fill='#e89a6a'/>` +
+      `<circle cx='360' cy='345' r='150' ${S("#f6c065")}/>` +
+      `<ellipse cx='360' cy='415' rx='92' ry='68' fill='#fde3a8'/>` +
+      eye(300, 325, 30, "#b8741a") + eye(420, 325, 30, "#b8741a") +
+      `<path d='M262 285 Q300 268 335 290 M458 285 Q420 268 385 290' fill='none' stroke='${OL}' stroke-width='8' stroke-linecap='round'/>` +
+      `<path d='M332 372 H388 L360 402Z' fill='#6b3a1d' stroke='${OL}' stroke-width='6' stroke-linejoin='round'/>` +
+      `<path d='M360 402 V425 M360 425 Q335 455 305 435 M360 425 Q385 455 415 435' fill='none' stroke='${OL}' stroke-width='7' stroke-linecap='round'/>` +
+      `<circle cx='325' cy='425' r='4' fill='${OL}'/><circle cx='395' cy='425' r='4' fill='${OL}'/>`;
+  }
+
+  function frog() {
+    var g = "#62c254";
+    return scene("#c9f0f2", "#7fd0d6", "#3f9fb0") +
+      `<ellipse cx='360' cy='650' rx='270' ry='58' ${S("#3f8f3a")}/>` +
+      `<path d='M360 650 L520 620' stroke='${OL}' stroke-width='6'/>` +
+      `<ellipse cx='360' cy='520' rx='190' ry='150' ${S(g)}/><ellipse cx='360' cy='560' rx='120' ry='95' fill='#d7f5b8'/>` +
+      `<ellipse cx='235' cy='615' rx='62' ry='30' ${S(g)}/><ellipse cx='485' cy='615' rx='62' ry='30' ${S(g)}/>` +
+      `<circle cx='240' cy='235' r='82' ${S(g)}/><circle cx='480' cy='235' r='82' ${S(g)}/>` +
+      `<ellipse cx='360' cy='380' rx='245' ry='168' ${S(g)}/>` +
+      eye(240, 232, 54, "#e2a020") + eye(480, 232, 54, "#e2a020") +
+      `<circle cx='335' cy='330' r='7' fill='${OL}'/><circle cx='385' cy='330' r='7' fill='${OL}'/>` +
+      `<path d='M170 395 Q360 540 550 395' fill='none' stroke='${OL}' stroke-width='9' stroke-linecap='round'/>` +
+      `<circle cx='195' cy='430' r='28' fill='#ff9aa8' opacity='0.7'/><circle cx='525' cy='430' r='28' fill='#ff9aa8' opacity='0.7'/>` +
+      `<g fill='#3f9a3a'><circle cx='300' cy='440' r='14'/><circle cx='430' cy='455' r='18'/><circle cx='360' cy='470' r='11'/><circle cx='280' cy='490' r='10'/></g>`;
+  }
+
+  function elephant() {
+    var gr = "#aebccc";
+    return scene("#e6e1fa", "#bcb2ec", "#9bd08a") +
+      `<circle cx='165' cy='345' r='138' ${S("#9aa7b8")}/><circle cx='172' cy='345' r='98' fill='#f0b6c0'/>` +
+      `<circle cx='555' cy='345' r='138' ${S("#9aa7b8")}/><circle cx='548' cy='345' r='98' fill='#f0b6c0'/>` +
+      `<ellipse cx='360' cy='620' rx='185' ry='105' ${S(gr)}/>` +
+      `<circle cx='360' cy='335' r='172' ${S(gr)}/>` +
+      eye(300, 305, 26, "#6b4a2b") + eye(420, 305, 26, "#6b4a2b") +
+      `<path d='M262 268 Q298 252 328 272 M458 268 Q422 252 392 272' fill='none' stroke='${OL}' stroke-width='7' stroke-linecap='round'/>` +
+      `<path d='M315 440 Q268 505 305 545 Q315 490 340 455Z' ${S("#fff")}/>` +
+      `<path d='M405 440 Q452 505 415 545 Q405 490 380 455Z' ${S("#fff")}/>` +
+      `<path d='M360 360 Q360 520 305 570 Q275 598 305 625' fill='none' stroke='${OL}' stroke-width='88' stroke-linecap='round'/>` +
+      `<path d='M360 360 Q360 520 305 570 Q275 598 305 625' fill='none' stroke='${gr}' stroke-width='72' stroke-linecap='round'/>` +
+      `<path d='M335 430 H385 M335 470 H383 M325 510 H372' stroke='#8b9aab' stroke-width='6' stroke-linecap='round'/>` +
+      `<circle cx='260' cy='395' r='24' fill='#ffb7c5' opacity='0.6'/><circle cx='460' cy='395' r='24' fill='#ffb7c5' opacity='0.6'/>`;
+  }
+
+  function penguin() {
+    return scene("#d6f0fb", "#a6dbf2", "#eaf7ff") +
+      `<g fill='#fff'><circle cx='90' cy='300' r='7'/><circle cx='640' cy='330' r='8'/><circle cx='120' cy='460' r='6'/><circle cx='620' cy='470' r='6'/><circle cx='200' cy='200' r='5'/></g>` +
+      `<ellipse cx='165' cy='470' rx='44' ry='122' ${S("#26323f", "transform='rotate(14 165 470)'")}/>` +
+      `<ellipse cx='555' cy='470' rx='44' ry='122' ${S("#26323f", "transform='rotate(-14 555 470)'")}/>` +
+      `<ellipse cx='360' cy='430' rx='195' ry='268' ${S("#26323f")}/>` +
+      `<ellipse cx='360' cy='490' rx='135' ry='200' fill='#fff'/>` +
+      `<circle cx='318' cy='290' r='70' fill='#fff'/><circle cx='402' cy='290' r='70' fill='#fff'/>` +
+      eye(322, 280, 30, "#3a2a22") + eye(398, 280, 30, "#3a2a22") +
+      `<circle cx='275' cy='340' r='22' fill='#ffb7c5' opacity='0.8'/><circle cx='445' cy='340' r='22' fill='#ffb7c5' opacity='0.8'/>` +
+      `<path d='M322 332 Q360 312 398 332 Q360 392 322 332Z' ${S("#ff9a1f")}/>` +
+      `<path d='M222 405 Q360 462 498 405 L506 450 Q360 508 214 450Z' ${S("#e5484d")}/>` +
+      `<ellipse cx='275' cy='705' rx='72' ry='26' ${S("#ff9a1f")}/><ellipse cx='445' cy='705' rx='72' ry='26' ${S("#ff9a1f")}/>`;
+  }
+
+  var ART = [cat, rabbit, fox, panda, lion, frog, elephant, penguin];
+
+  function makeImage(i) {
+    if (imgCache[i]) return imgCache[i];
+    var svg = "<svg xmlns='http://www.w3.org/2000/svg' width='720' height='720' viewBox='0 0 720 720'>" + ART[i]() + "</svg>";
+    imgCache[i] = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    return imgCache[i];
+  }
+
+  function shuffled(count) {
+    var a = [], i, j, t;
+    for (i = 0; i < count; i++) a.push(i);
+    do {
+      for (i = count - 1; i > 0; i--) { j = Math.floor(Math.random() * (i + 1)); t = a[i]; a[i] = a[j]; a[j] = t; }
+      var solved = a.every(function (v, idx) { return v === idx; });
+    } while (solved);
+    return a;
+  }
+
+  function fmt(s) { return Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60); }
+
+  function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
+  function startTimer() {
+    stopTimer();
+    timer = setInterval(function () { seconds++; $("sTime").textContent = fmt(seconds); }, 1000);
+  }
+
+  function renderChips() {
+    levelsEl.innerHTML = "";
+    LEVELS.forEach(function (L, i) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "chip";
+      var st = save.stars[i] || 0;
+      b.innerHTML = "Level " + (i + 1) + "<small>" + L.n + "×" + L.n + "</small><span class='st'>" +
+        (st ? "★".repeat(st) + "☆".repeat(3 - st) : "") + "</span>";
+      b.disabled = i + 1 > save.unlocked;
+      if (i === level) b.setAttribute("aria-current", "true");
+      b.addEventListener("click", function () { startLevel(i); });
+      levelsEl.appendChild(b);
+    });
+    var cur = levelsEl.querySelector("[aria-current]");
+    if (cur && cur.scrollIntoView) { try { cur.scrollIntoView({ block: "nearest", inline: "center" }); } catch (e) {} }
+  }
+
+  function drawBoard() {
+    var n = LEVELS[level].n;
+    boardEl.style.gridTemplateColumns = "repeat(" + n + ", 1fr)";
+    boardEl.style.gridTemplateRows = "repeat(" + n + ", 1fr)";
+    boardEl.style.setProperty("--gap", n > 6 ? "2px" : "3px");
+    boardEl.style.setProperty("--r", n > 6 ? "3px" : n > 4 ? "5px" : "9px");
+    boardEl.innerHTML = "";
+    order.forEach(function (piece, pos) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "tile" + (piece === pos ? " ok" : "") + (pos === selected ? " sel" : "");
+      var col = piece % n, row = Math.floor(piece / n);
+      b.style.backgroundImage = 'url("' + imgUrl + '")';
+      b.style.backgroundSize = (n * 100) + "% " + (n * 100) + "%";
+      b.style.backgroundPosition = (col / (n - 1) * 100) + "% " + (row / (n - 1) * 100) + "%";
+      b.setAttribute("aria-label", "Petak " + (pos + 1) + (piece === pos ? ", sudah benar" : ""));
+      b.addEventListener("click", function () { tap(pos); });
+      boardEl.appendChild(b);
+    });
+  }
+
+  function tap(pos) {
+    if (won) return;
+    if (selected === -1) { selected = pos; drawBoard(); return; }
+    if (selected === pos) { selected = -1; drawBoard(); return; }
+    var t = order[selected]; order[selected] = order[pos]; order[pos] = t;
+    selected = -1; moves++;
+    $("sMoves").textContent = moves;
+    drawBoard();
+    if (order.every(function (v, i) { return v === i; })) finish();
+  }
+
+  function finish() {
+    won = true; stopTimer();
+    var cells = order.length;
+    var stars = moves <= cells * 1.5 ? 3 : moves <= cells * 2.5 ? 2 : 1;
+    if ((save.stars[level] || 0) < stars) save.stars[level] = stars;
+    if (level + 2 > save.unlocked && level + 1 < LEVELS.length) save.unlocked = level + 2;
+    persist(); renderChips();
+    $("winStars").textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
+    var last = level === LEVELS.length - 1;
+    $("winTitle").textContent = last ? "Semua level tamat!" : "Hebat!";
+    $("winText").textContent = LEVELS[level].name + " selesai dalam " + moves + " langkah, " + fmt(seconds) + ".";
+    $("btnNext").hidden = last;
+    winEl.hidden = false;
+  }
+
+  function startLevel(i) {
+    level = i; selected = -1; moves = 0; seconds = 0; won = false;
+    var L = LEVELS[i];
+    imgUrl = makeImage(i);
+    peekEl.style.backgroundImage = 'url("' + imgUrl + '")';
+    peekEl.classList.remove("on");
+    order = shuffled(L.n * L.n);
+    $("animalName").textContent = L.name + " • Level " + (i + 1);
+    $("sGrid").textContent = L.n + "×" + L.n;
+    $("sMoves").textContent = "0"; $("sTime").textContent = "0:00";
+    winEl.hidden = true;
+    renderChips(); drawBoard(); startTimer();
+  }
+
+  $("btnShuffle").addEventListener("click", function () { startLevel(level); });
+  $("btnAgain").addEventListener("click", function () { startLevel(level); });
+  $("btnNext").addEventListener("click", function () { startLevel(Math.min(level + 1, LEVELS.length - 1)); });
+  $("btnPeek").addEventListener("click", function () {
+    var on = peekEl.classList.toggle("on");
+    this.textContent = on ? "Tutup intipan" : "Intip gambar";
+  });
+
+  startLevel(0);
+})();
+</script>
+
+</body>
+</html>
